@@ -6,7 +6,7 @@ use cosmic_gpui::{
     CosmicTheme, Dropdown, caption, divider, heading, icon_button, rgba, scroll, switch,
 };
 use cosmic_text::Edit;
-use gpui::{Context, IntoElement, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, Context, IntoElement, SharedString, div, prelude::*, px};
 
 use crate::{
     config::{AppTheme, Config},
@@ -23,6 +23,7 @@ const ZOOM_STEPS: [u16; 6] = [25, 50, 75, 100, 150, 200];
 pub enum Drawer {
     Settings,
     Statistics,
+    Search,
 }
 
 /// One setting, named on the left.
@@ -170,9 +171,22 @@ impl Editor {
 
     pub(crate) fn drawer(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let drawer = self.drawer?;
-        let (title, rows): (SharedString, _) = match drawer {
-            Drawer::Settings => (text("settings"), self.settings_rows(cx)),
-            Drawer::Statistics => (text("document-statistics"), self.statistics_rows()),
+        let (title, content): (SharedString, AnyElement) = match drawer {
+            Drawer::Settings => (
+                text("settings"),
+                scroll("drawer", self.settings_rows(cx))
+                    .flex_1()
+                    .into_any_element(),
+            ),
+            Drawer::Statistics => (
+                text("document-statistics"),
+                self.statistics_rows().into_any_element(),
+            ),
+            // The results scroll by themselves.
+            Drawer::Search => (
+                text("project-search"),
+                self.search_rows(cx).into_any_element(),
+            ),
         };
         let border = rgba(CosmicTheme::get(cx).primary(false).divider);
         let header = div()
@@ -197,7 +211,7 @@ impl Editor {
                 .border_l_1()
                 .border_color(border)
                 .child(header)
-                .child(scroll("drawer", rows).flex_1()),
+                .child(content),
         )
     }
 }

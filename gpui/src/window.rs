@@ -35,6 +35,7 @@ use crate::{
     document::{self, Document},
     drawer::Drawer,
     project::Tree,
+    project_search::ProjectSearch,
     text::{label, text},
     view::Layout,
 };
@@ -91,6 +92,7 @@ actions!(
         ToggleSidebar,
         ToggleSettings,
         ToggleStatistics,
+        SearchProjects,
         Save,
         SaveAs,
         Revert,
@@ -206,7 +208,7 @@ pub fn bind_keys(cx: &mut App) {
         "ctrl-tab" => NextTab, "ctrl-shift-tab" => PreviousTab,
         "ctrl-f" => Find, "ctrl-h" => FindReplace, "f3" => FindNext, "shift-f3" => FindPrevious,
         "ctrl-=" => ZoomIn, "ctrl-+" => ZoomIn, "ctrl--" => ZoomOut, "ctrl-0" => ZoomReset,
-        "alt-z" => ToggleWrap,
+        "alt-z" => ToggleWrap, "ctrl-shift-f" => SearchProjects,
     );
     cx.bind_keys([
         KeyBinding::new("ctrl-a", SelectAll, editor),
@@ -264,6 +266,7 @@ pub struct Editor {
     menu: Entity<MenuState>,
     context: Entity<MenuState>,
     pub(crate) drawer: Option<Drawer>,
+    pub(crate) project_search: Option<ProjectSearch>,
     /// Filled the first time the settings are shown.
     pub(crate) fixed_width: Vec<String>,
     pub(crate) recent: ConfigState,
@@ -338,6 +341,7 @@ impl Editor {
             menu,
             context,
             drawer: None,
+            project_search: None,
             fixed_width: Vec::new(),
             recent: ConfigState::load(),
             tree: Tree::default(),
@@ -1006,6 +1010,7 @@ impl Editor {
             MenuEntry::Divider,
             MenuEntry::new(label("find"), Find),
             MenuEntry::new(label("replace"), FindReplace),
+            MenuEntry::new(label("project-search"), SearchProjects),
             MenuEntry::new(label("case-sensitive"), ToggleCase).checked(config.find_case_sensitive),
             MenuEntry::new(label("use-regex"), ToggleRegex).checked(config.find_use_regex),
             MenuEntry::new(label("wrap-around"), ToggleWrapAround).checked(config.find_wrap_around),
@@ -1220,6 +1225,8 @@ impl Editor {
                 this.update_title(window);
             }
         }));
+        let div = on!(div, SearchProjects, |e, window, cx| e
+            .open_project_search(window, cx));
         let div = on!(div, Save, |e, window, cx| {
             let id = e.tabs[e.active].id;
             e.save(id, false, |_, _, _, _| {}, window, cx);
