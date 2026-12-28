@@ -37,7 +37,7 @@ use crate::{
     git_panel::{Changes, Diff},
     project::Tree,
     project_search::ProjectSearch,
-    text::{label, text},
+    text::{label, tab_width_label, text},
     view::Layout,
 };
 
@@ -88,6 +88,7 @@ actions!(
         Undo,
         Redo,
         NewFile,
+        NewWindow,
         OpenFile,
         OpenProject,
         ToggleSidebar,
@@ -132,6 +133,46 @@ actions!(
 #[action(namespace = editor, no_json)]
 pub struct OpenRecent {
     path: PathBuf,
+}
+
+/// Shows the tab at a place counted from the left.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = editor, no_json)]
+pub struct ActivateTab {
+    index: usize,
+}
+
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = editor, no_json)]
+pub struct SetTabWidth {
+    width: u16,
+}
+
+/// A tab being dragged along the tab bar, and what it looks like on the way.
+#[derive(Clone)]
+struct DraggedTab {
+    id: u64,
+    title: SharedString,
+}
+
+impl Render for DraggedTab {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = CosmicTheme::get(cx);
+        div()
+            .px(px(12.0))
+            .py(px(4.0))
+            .rounded(px(8.0))
+            .bg(rgba(theme.primary(false).base))
+            .child(self.title.clone())
+    }
+}
+
+/// Moves the item at `from` to `to`, shifting the ones between towards the gap.
+fn move_item<T>(items: &mut Vec<T>, from: usize, to: usize) {
+    if from < items.len() && to < items.len() {
+        let item = items.remove(from);
+        items.insert(to, item);
+    }
 }
 
 /// How many characters of a path a menu has room for.
@@ -206,14 +247,28 @@ pub fn bind_keys(cx: &mut App) {
         };
     }
     commands!(
-        "ctrl-n" => NewFile, "ctrl-o" => OpenFile, "ctrl-s" => Save, "ctrl-shift-s" => SaveAs,
+        "ctrl-t" => NewFile, "ctrl-n" => NewWindow, "ctrl-o" => OpenFile,
+        "ctrl-shift-o" => OpenProject, "ctrl-shift-g" => ShowChanges,
+        "ctrl-," => ToggleSettings, "ctrl-s" => Save, "ctrl-shift-s" => SaveAs,
         "ctrl-w" => CloseFile, "ctrl-q" => Quit,
         "ctrl-tab" => NextTab, "ctrl-shift-tab" => PreviousTab,
         "ctrl-f" => Find, "ctrl-h" => FindReplace, "f3" => FindNext, "shift-f3" => FindPrevious,
         "ctrl-=" => ZoomIn, "ctrl-+" => ZoomIn, "ctrl--" => ZoomOut, "ctrl-0" => ZoomReset,
         "alt-z" => ToggleWrap, "ctrl-shift-f" => SearchProjects,
     );
+    let numbers = [
+        "ctrl-1", "ctrl-2", "ctrl-3", "ctrl-4", "ctrl-5", "ctrl-6", "ctrl-7", "ctrl-8", "ctrl-9",
+    ];
+    cx.bind_keys(
+        numbers
+            .into_iter()
+            .enumerate()
+            .map(|(index, key)| KeyBinding::new(key, ActivateTab { index }, anywhere)),
+    );
     cx.bind_keys([
+        KeyBinding::new("shift-insert", Paste, editor),
+        KeyBinding::new("ctrl-insert", Copy, editor),
+        KeyBinding::new("shift-delete", Cut, editor),
         KeyBinding::new("ctrl-a", SelectAll, editor),
         KeyBinding::new("ctrl-x", Cut, editor),
         KeyBinding::new("ctrl-c", Copy, editor),
@@ -261,6 +316,9 @@ pub struct Editor {
     pub(crate) focus: FocusHandle,
     pub(crate) preedit: String,
     pub(crate) dragging: bool,
+    pub(crate) drag_position: Point<Pixels>,
+    /// Runs while a selection is held past the top or bottom of the text.
+    pub(crate) auto_scroll: Option<Task<()>>,
     dialog_focus: FocusHandle,
     next_id: u64,
     search: Option<Search>,
@@ -338,6 +396,8 @@ impl Editor {
             focus: cx.focus_handle(),
             preedit: String::new(),
             dragging: false,
+            drag_position: Point::default(),
+            auto_scroll: None,
             dialog_focus: cx.focus_handle(),
             next_id: 0,
             search: None,
@@ -546,6 +606,34 @@ impl Editor {
         self.tabs[index].drawn = None;
         window.focus(&self.focus, cx);
         self.update_title(window);
+        cx.notify();
+    }
+
+    /// Starts another copy of the editor.
+    fn new_window(&mut self, cx: &mut Context<Self>) {
+        match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).spawn()) {
+            Ok(mut child) => {
+                // Waited for, so that it does not linger once it is closed.
+                std::thread::spawn(move || child.wait());
+            }
+            Err(error) => {
+                log::error!("cannot open a new window: {error}");
+                self.error = Some(error.to_string().into());
+                cx.notify();
+            }
+        }
+    }
+
+    fn reorder_tab(&mut self, dragged: u64, onto: u64, cx: &mut Context<Self>) {
+        let place = |id| self.tabs.iter().position(|tab| tab.id == id);
+        let (Some(from), Some(to)) = (place(dragged), place(onto)) else {
+            return;
+        };
+        let shown = self.tabs[self.active].id;
+        move_item(&mut self.tabs, from, to);
+        if let Some(active) = self.tabs.iter().position(|tab| tab.id == shown) {
+            self.active = active;
+        }
         cx.notify();
     }
 
@@ -999,6 +1087,7 @@ impl Editor {
         let config = &self.config;
         let file = vec![
             MenuEntry::new(label("new-file"), NewFile),
+            MenuEntry::new(label("new-window"), NewWindow),
             MenuEntry::new(label("open-file"), OpenFile),
             MenuEntry::new(label("menu-open-project"), OpenProject),
             MenuEntry::submenu(
@@ -1040,6 +1129,7 @@ impl Editor {
             MenuEntry::new(label("automatic-indentation"), ToggleIndent)
                 .checked(config.auto_indent),
             MenuEntry::new(label("enable-vim-bindings"), ToggleVim).checked(config.vim_bindings),
+            MenuEntry::submenu(label("indentation"), tab_width_entries(config.tab_width)),
             MenuEntry::Divider,
             MenuEntry::new(label("match-desktop"), ThemeSystem)
                 .checked(config.app_theme == AppTheme::System),
@@ -1073,6 +1163,17 @@ impl Editor {
                     .rounded(px(8.0))
                     .when(index == self.active, |tab| tab.bg(active))
                     .child(self.tab_title(index))
+                    .on_drag(
+                        DraggedTab {
+                            id,
+                            title: self.tab_title(index),
+                        },
+                        |tab, _, _, cx| cx.new(|_| tab.clone()),
+                    )
+                    .drag_over::<DraggedTab>(move |style, _, _, _| style.bg(active))
+                    .on_drop(cx.listener(move |this, dragged: &DraggedTab, _, cx| {
+                        this.reorder_tab(dragged.id, id, cx);
+                    }))
                     .child(
                         icon_button(("close", id as usize), "window-close-symbolic", "×", cx)
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -1223,6 +1324,16 @@ impl Editor {
             e.new_tab(cx);
             window.focus(&e.focus, cx);
         });
+        let div = on!(div, NewWindow, |e, _, cx| e.new_window(cx));
+        let div = div.on_action(cx.listener(|this, action: &ActivateTab, window, cx| {
+            if this.question.is_none() && action.index < this.tabs.len() {
+                this.go_to_tab(action.index, window, cx);
+            }
+        }));
+        let div = div.on_action(cx.listener(|this, action: &SetTabWidth, _, cx| {
+            let width = action.width;
+            this.set(|c| c.tab_width = width, cx);
+        }));
         let div = on!(div, OpenFile, |e, _, cx| e.choose_files(cx));
         let div = on!(div, OpenProject, |e, _, cx| e.choose_project(cx));
         let div = on!(div, ToggleSidebar, |e, _, cx| {
@@ -1465,6 +1576,15 @@ impl Render for Editor {
     }
 }
 
+fn tab_width_entries(current: u16) -> Vec<MenuEntry> {
+    (1..=8)
+        .map(|width| {
+            let label = tab_width_label(width);
+            MenuEntry::new(label, SetTabWidth { width }).checked(width == current)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1480,5 +1600,18 @@ mod tests {
         );
         let name = "a-single-name-longer-than-the-menu-has-room-for.txt";
         assert_eq!(shown(&format!("/x/{name}")), format!("\u{2026}/{name}"));
+    }
+
+    #[test]
+    fn a_dragged_tab_takes_the_place_it_is_dropped_on() {
+        let moved = |from, to| {
+            let mut tabs = vec!['a', 'b', 'c', 'd'];
+            move_item(&mut tabs, from, to);
+            String::from_iter(tabs)
+        };
+        assert_eq!(moved(0, 2), "bcad");
+        assert_eq!(moved(3, 1), "adbc");
+        assert_eq!(moved(1, 1), "abcd");
+        assert_eq!(moved(4, 0), "abcd");
     }
 }

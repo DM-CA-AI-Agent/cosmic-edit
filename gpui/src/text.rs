@@ -29,6 +29,16 @@ pub fn localize() {
     }
 }
 
+/// "Tab width: 4", in the user's language.
+pub fn tab_width_label(width: u16) -> SharedString {
+    let args = std::collections::HashMap::from([("tab_width", width)]);
+    // Without the invisible marks that Fluent puts around what it fills in.
+    LOADER
+        .get_args("tab-width", args)
+        .replace(['\u{2068}', '\u{2069}'], "")
+        .into()
+}
+
 /// The translation of `id`, or `id` itself so a missing string is visible.
 pub fn text(id: &str) -> SharedString {
     if LOADER.has(id) {

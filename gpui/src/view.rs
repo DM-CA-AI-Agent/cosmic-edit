@@ -5,15 +5,21 @@
 
 use std::ops::Range;
 
+use std::time::Duration;
+
 use cosmic_gpui::{CosmicTheme, rgba};
 use cosmic_text::{Action, Edit};
 use gpui::{
-    App, Bounds, ContentMask, Context, Corners, ElementInputHandler, Entity, EntityInputHandler,
-    MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, ScrollEvent, TextAlign, TextRun,
-    UTF16Selection, Window, canvas, div, fill, font, point, prelude::*, px, size,
+    App, Bounds, ContentMask, Context, Corners, DispatchPhase, ElementInputHandler, Entity,
+    EntityInputHandler, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+    ScrollEvent, TextAlign, TextRun, UTF16Selection, Window, canvas, div, fill, font, point,
+    prelude::*, px, size,
 };
 
 use crate::{raster, window::Editor};
+
+/// How often a selection held past an edge scrolls.
+const SCROLL_EVERY: Duration = Duration::from_millis(30);
 
 /// Where the text area was last drawn, to make sense of the mouse.
 #[derive(Clone, Copy, Default)]
@@ -236,10 +242,47 @@ impl Editor {
             return;
         }
         if event.pressed_button != Some(MouseButton::Left) {
-            self.dragging = false;
+            self.stop_dragging();
             return;
         }
         let (x, y) = self.buffer_point(event.position);
+        self.act(Action::Drag { x, y }, cx);
+        self.drag_position = event.position;
+        if self.overshoot() == px(0.0) {
+            self.auto_scroll = None;
+        } else if self.auto_scroll.is_none() {
+            self.auto_scroll = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(SCROLL_EVERY).await;
+                    if this
+                        .update(cx, |this, cx| this.scroll_the_drag(cx))
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            }));
+        }
+    }
+
+    fn stop_dragging(&mut self) {
+        self.dragging = false;
+        self.auto_scroll = None;
+    }
+
+    /// How far the pointer is above (negative) or below the text.
+    fn overshoot(&self) -> Pixels {
+        let text = self.layout.text;
+        let y = self.drag_position.y;
+        (y - text.bottom()).max(px(0.0)) + (y - text.top()).min(px(0.0))
+    }
+
+    /// One step of scrolling while a selection is held past an edge. The
+    /// further past, the faster.
+    fn scroll_the_drag(&mut self, cx: &mut Context<Self>) {
+        let pixels = f32::from(self.overshoot()) * self.layout.scale / 2.0;
+        self.act(Action::Scroll { pixels }, cx);
+        let (x, y) = self.buffer_point(self.drag_position);
         self.act(Action::Drag { x, y }, cx);
     }
 
@@ -279,11 +322,6 @@ impl Editor {
                     this.open_menu(event.position, window, cx);
                 }),
             )
-            .on_mouse_move(cx.listener(|this, event, _, cx| this.pointer_moved(event, cx)))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _, _, _| this.dragging = false),
-            )
             .on_scroll(cx.listener(|this, event, _, cx| this.scrolled(event, cx)))
             .child(
                 canvas(
@@ -297,6 +335,20 @@ impl Editor {
                             ElementInputHandler::new(bounds, view.clone()),
                             cx,
                         );
+                        // Heard from the whole window, so that a selection can be
+                        // dragged past the edges of the text.
+                        let moved = view.clone();
+                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                            if phase == DispatchPhase::Bubble {
+                                moved.update(cx, |this, cx| this.pointer_moved(event, cx));
+                            }
+                        });
+                        let released = view.clone();
+                        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                            if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
+                                released.update(cx, |this, _| this.stop_dragging());
+                            }
+                        });
                         view.update(cx, |this, cx| this.paint(bounds, frame, window, cx));
                     },
                 )
