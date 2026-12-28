@@ -5,6 +5,8 @@
 mod config;
 mod document;
 mod drawer;
+mod git;
+mod git_panel;
 mod project;
 mod project_search;
 mod raster;

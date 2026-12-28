@@ -24,6 +24,7 @@ pub enum Drawer {
     Settings,
     Statistics,
     Search,
+    Git,
 }
 
 /// One setting, named on the left.
@@ -187,6 +188,7 @@ impl Editor {
                 text("project-search"),
                 self.search_rows(cx).into_any_element(),
             ),
+            Drawer::Git => (text("git-management"), self.git_rows(cx).into_any_element()),
         };
         let border = rgba(CosmicTheme::get(cx).primary(false).divider);
         let header = div()

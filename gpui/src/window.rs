@@ -34,6 +34,7 @@ use crate::{
     config::{AppTheme, Config, ConfigState},
     document::{self, Document},
     drawer::Drawer,
+    git_panel::{Changes, Diff},
     project::Tree,
     project_search::ProjectSearch,
     text::{label, text},
@@ -93,6 +94,7 @@ actions!(
         ToggleSettings,
         ToggleStatistics,
         SearchProjects,
+        ShowChanges,
         Save,
         SaveAs,
         Revert,
@@ -267,6 +269,8 @@ pub struct Editor {
     context: Entity<MenuState>,
     pub(crate) drawer: Option<Drawer>,
     pub(crate) project_search: Option<ProjectSearch>,
+    pub(crate) changes: Changes,
+    pub(crate) diff: Option<Diff>,
     /// Filled the first time the settings are shown.
     pub(crate) fixed_width: Vec<String>,
     pub(crate) recent: ConfigState,
@@ -342,6 +346,8 @@ impl Editor {
             context,
             drawer: None,
             project_search: None,
+            changes: Changes::default(),
+            diff: None,
             fixed_width: Vec::new(),
             recent: ConfigState::load(),
             tree: Tree::default(),
@@ -376,6 +382,7 @@ impl Editor {
     }
 
     fn new_tab(&mut self, cx: &mut Context<Self>) {
+        self.diff = None;
         let tab = self.blank(cx);
         self.tabs.push(tab);
         self.active = self.tabs.len() - 1;
@@ -388,6 +395,7 @@ impl Editor {
             self.open_project(path, cx);
             return;
         }
+        self.diff = None;
         let same = std::fs::canonicalize(path)
             .or_else(|_| std::path::absolute(path))
             .ok();
@@ -463,6 +471,9 @@ impl Editor {
             self.tree.refresh();
             cx.notify();
         }
+        if self.drawer == Some(Drawer::Git) {
+            self.read_changes(cx);
+        }
         for path in paths {
             self.reload(path, cx);
         }
@@ -529,6 +540,7 @@ impl Editor {
     }
 
     fn go_to_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.diff = None;
         self.active = index;
         self.tabs[index].drawn = None;
         window.focus(&self.focus, cx);
@@ -1033,6 +1045,7 @@ impl Editor {
             MenuEntry::new(label("dark"), ThemeDark).checked(config.app_theme == AppTheme::Dark),
             MenuEntry::new(label("light"), ThemeLight).checked(config.app_theme == AppTheme::Light),
             MenuEntry::Divider,
+            MenuEntry::new(label("git-management"), ShowChanges),
             MenuEntry::new(label("menu-settings"), ToggleSettings),
         ];
         vec![
@@ -1227,6 +1240,7 @@ impl Editor {
         }));
         let div = on!(div, SearchProjects, |e, window, cx| e
             .open_project_search(window, cx));
+        let div = on!(div, ShowChanges, |e, _, cx| e.open_changes(cx));
         let div = on!(div, Save, |e, window, cx| {
             let id = e.tabs[e.active].id;
             e.save(id, false, |_, _, _, _| {}, window, cx);
@@ -1383,7 +1397,11 @@ impl Render for Editor {
             .min_h_0()
             .key_context(CONTEXT)
             .track_focus(&self.focus);
-        let area = self.editing(area, cx).child(self.text_area(cx));
+        let area = match self.diff_view(cx) {
+            // The text is not there to be typed into while a diff covers it.
+            Some(diff) => area.child(diff),
+            None => self.editing(area, cx).child(self.text_area(cx)),
+        };
 
         let status = div()
             .flex()
