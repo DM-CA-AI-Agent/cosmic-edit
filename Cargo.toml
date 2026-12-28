@@ -18,8 +18,8 @@ cosmic-text = { version = "0.19", features = ["syntect", "vi"] }
 cosmic-gpui = { path = "../cosmic-gpui" }
 cosmic-files-gpui = { path = "../cosmic-files/gpui" }
 cosmic-files = { path = "../cosmic-files" }
-gpui = { git = "https://github.com/DM-CA-AI-Agent/gpui", rev = "722d2d5dae322eef0113fd54f5fcdf5746791f36" }
-gpui_platform = { git = "https://github.com/DM-CA-AI-Agent/gpui", rev = "722d2d5dae322eef0113fd54f5fcdf5746791f36", features = ["font-kit", "wayland", "x11"] }
+gpui = { git = "https://github.com/DM-CA-AI-Agent/gpui", rev = "afe5d528ef8883c23f7c44e1e02347c46fe06a61" }
+gpui_platform = { git = "https://github.com/DM-CA-AI-Agent/gpui", rev = "afe5d528ef8883c23f7c44e1e02347c46fe06a61", features = ["font-kit", "wayland", "x11"] }
 dirs = "7"
 env_logger = "0.11"
 futures = "0.3"
