@@ -3364,7 +3364,7 @@ dependencies = [
 [[package]]
 name = "gpui"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "accesskit 0.25.2",
  "anyhow",
@@ -3427,7 +3427,7 @@ dependencies = [
 [[package]]
 name = "gpui-macros"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "heck 0.5.0",
  "proc-macro2",
@@ -3438,7 +3438,7 @@ dependencies = [
 [[package]]
 name = "gpui_derive_refineable"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3448,7 +3448,7 @@ dependencies = [
 [[package]]
 name = "gpui_http_client"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "anyhow",
  "bytes",
@@ -3464,7 +3464,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -3479,7 +3479,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_apple"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -3510,7 +3510,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_ios"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -3532,7 +3532,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_linux"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "accesskit 0.25.2",
  "accesskit_unix 0.24.2",
@@ -3574,7 +3574,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_macos"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "accesskit 0.25.2",
  "accesskit_macos 0.27.3",
@@ -3614,7 +3614,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_web"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3643,7 +3643,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_windows"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "accesskit 0.25.2",
  "accesskit_windows 0.35.3",
@@ -3673,7 +3673,7 @@ dependencies = [
 [[package]]
 name = "gpui_refineable"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "gpui_derive_refineable",
 ]
@@ -3681,7 +3681,7 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_d3d11"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "anyhow",
  "etagere 0.3.1",
@@ -3696,7 +3696,7 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_metal"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -3718,7 +3718,7 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_wgpu"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -3745,7 +3745,7 @@ dependencies = [
 [[package]]
 name = "gpui_scheduler"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "async-task 4.8.0",
  "futures",
@@ -3758,7 +3758,7 @@ dependencies = [
 [[package]]
 name = "gpui_shared_string"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "schemars 1.2.3",
  "serde",
@@ -3768,7 +3768,7 @@ dependencies = [
 [[package]]
 name = "gpui_sum_tree"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "heapless",
  "rayon",
@@ -3777,7 +3777,7 @@ dependencies = [
 [[package]]
 name = "gpui_util"
 version = "0.3.0"
-source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=9ad5df74c1f58dd61690dad599a6ca1905c51f5d#9ad5df74c1f58dd61690dad599a6ca1905c51f5d"
+source = "git+https://github.com/DM-CA-AI-Agent/gpui?rev=722d2d5dae322eef0113fd54f5fcdf5746791f36#722d2d5dae322eef0113fd54f5fcdf5746791f36"
 dependencies = [
  "anyhow",
  "log",
