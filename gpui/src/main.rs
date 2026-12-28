@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! `cosmic-edit-gpui [file…]`
+//! `cosmic-edit-gpui [file or folder…]`
 
 mod config;
 mod document;
+mod project;
 mod raster;
+mod sidebar;
 mod text;
 mod view;
 mod window;

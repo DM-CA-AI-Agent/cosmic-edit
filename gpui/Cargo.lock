@@ -1639,6 +1639,7 @@ name = "cosmic-edit-gpui"
 version = "0.1.0"
 dependencies = [
  "cosmic-config",
+ "cosmic-files",
  "cosmic-files-gpui",
  "cosmic-gpui",
  "cosmic-syntax-theme",
@@ -1649,6 +1650,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "i18n-embed",
+ "ignore",
  "image",
  "log",
  "notify-debouncer-full",

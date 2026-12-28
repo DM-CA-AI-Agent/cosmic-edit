@@ -31,6 +31,7 @@ use notify_debouncer_full::{
 use crate::{
     config::{AppTheme, Config},
     document::{self, Document},
+    project::Tree,
     text::{label, text},
     view::Layout,
 };
@@ -83,6 +84,8 @@ actions!(
         Redo,
         NewFile,
         OpenFile,
+        OpenProject,
+        ToggleSidebar,
         Save,
         SaveAs,
         Revert,
@@ -204,9 +207,12 @@ pub struct Editor {
     next_id: u64,
     search: Option<Search>,
     question: Option<Question>,
-    error: Option<SharedString>,
+    pub(crate) error: Option<SharedString>,
     menu: Entity<MenuState>,
     context: Entity<MenuState>,
+    pub(crate) tree: Tree,
+    /// Whether the projects are shown, when there are any.
+    pub(crate) sidebar: bool,
     watcher: Option<Debouncer<RecommendedWatcher, RecommendedCache>>,
     _watching: Option<Task<()>>,
 }
@@ -225,28 +231,29 @@ impl Editor {
                 .unwrap_or(true)
         });
 
-        let (changes, mut changed) = mpsc::unbounded::<PathBuf>();
+        let (changes, mut changed) = mpsc::unbounded::<Vec<PathBuf>>();
         let watcher = new_debouncer(
             Duration::from_millis(250),
             None,
             move |events: DebounceEventResult| {
-                for event in events.into_iter().flatten() {
-                    if matches!(event.kind, EventKind::Access(_)) {
-                        continue;
-                    }
-                    for path in &event.paths {
-                        // It fails only once the window has gone.
-                        let _ = changes.unbounded_send(path.clone());
-                    }
+                let paths: Vec<PathBuf> = events
+                    .into_iter()
+                    .flatten()
+                    .filter(|event| !matches!(event.kind, EventKind::Access(_)))
+                    .flat_map(|event| event.event.paths)
+                    .collect();
+                if !paths.is_empty() {
+                    // It fails only once the window has gone.
+                    let _ = changes.unbounded_send(paths);
                 }
             },
         )
         .inspect_err(|error| log::warn!("cannot watch files: {error}"))
         .ok();
         let watching = cx.spawn(async move |this, cx| {
-            while let Some(path) = changed.next().await {
+            while let Some(paths) = changed.next().await {
                 if this
-                    .update(cx, |this, cx| this.changed_on_disk(&path, cx))
+                    .update(cx, |this, cx| this.changed_on_disk(&paths, cx))
                     .is_err()
                 {
                     break;
@@ -273,6 +280,8 @@ impl Editor {
             error: None,
             menu,
             context,
+            tree: Tree::default(),
+            sidebar: true,
             watcher,
             _watching: Some(watching),
         };
@@ -309,7 +318,11 @@ impl Editor {
     }
 
     /// Opens `path` in a tab, or goes to the tab that already has it.
-    fn open_path(&mut self, path: &Path, cx: &mut Context<Self>) {
+    pub(crate) fn open_path(&mut self, path: &Path, cx: &mut Context<Self>) {
+        if path.is_dir() {
+            self.open_project(path, cx);
+            return;
+        }
         let same = std::fs::canonicalize(path)
             .or_else(|_| std::path::absolute(path))
             .ok();
@@ -362,8 +375,35 @@ impl Editor {
         }
     }
 
+    /// Watches the folders whose contents the sidebar shows.
+    pub(crate) fn watch_project(&mut self) {
+        let Some(watcher) = &mut self.watcher else {
+            return;
+        };
+        for folder in self.tree.open_folders() {
+            if let Err(error) = watcher.watch(folder, RecursiveMode::NonRecursive) {
+                log::warn!("cannot watch {}: {error}", folder.display());
+            }
+        }
+    }
+
+    fn changed_on_disk(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        let listed = self.tree.open_folders().any(|folder| {
+            paths
+                .iter()
+                .any(|path| path == folder || path.parent() == Some(folder))
+        });
+        if listed {
+            self.tree.refresh();
+            cx.notify();
+        }
+        for path in paths {
+            self.reload(path, cx);
+        }
+    }
+
     /// Unsaved edits are never overwritten by what is on disk.
-    fn changed_on_disk(&mut self, path: &Path, cx: &mut Context<Self>) {
+    fn reload(&mut self, path: &Path, cx: &mut Context<Self>) {
         for tab in &mut self.tabs {
             if tab.document.path.as_deref() != Some(path) || tab.document.changed() {
                 continue;
@@ -398,7 +438,7 @@ impl Editor {
         self.set(|config| config.app_theme = theme, cx);
     }
 
-    fn update_title(&self, window: &mut Window) {
+    pub(crate) fn update_title(&self, window: &mut Window) {
         window.set_window_title(&self.tab_title(self.active));
     }
 
@@ -535,7 +575,7 @@ impl Editor {
         .detach();
     }
 
-    fn folder(&self) -> Option<PathBuf> {
+    pub(crate) fn folder(&self) -> Option<PathBuf> {
         let path = self.tabs[self.active].document.path.as_ref()?;
         path.parent().map(Path::to_path_buf)
     }
@@ -873,6 +913,7 @@ impl Editor {
         let file = vec![
             MenuEntry::new(label("new-file"), NewFile),
             MenuEntry::new(label("open-file"), OpenFile),
+            MenuEntry::new(label("menu-open-project"), OpenProject),
             MenuEntry::Divider,
             MenuEntry::new(label("save"), Save),
             MenuEntry::new(label("save-as"), SaveAs),
@@ -1082,6 +1123,11 @@ impl Editor {
             window.focus(&e.focus, cx);
         });
         let div = on!(div, OpenFile, |e, _, cx| e.choose_files(cx));
+        let div = on!(div, OpenProject, |e, _, cx| e.choose_project(cx));
+        let div = on!(div, ToggleSidebar, |e, _, cx| {
+            e.sidebar = !e.sidebar;
+            cx.notify();
+        });
         let div = on!(div, Save, |e, window, cx| {
             let id = e.tabs[e.active].id;
             e.save(id, false, |_, _, _, _| {}, window, cx);
@@ -1217,7 +1263,15 @@ impl Editor {
 
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tools = div().flex().gap(px(4.0)).child(
+        let sidebar_button = (!self.tree.rows().is_empty()).then(|| {
+            icon_button("sidebar", "navbar-open-symbolic", "\u{2630}", cx).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.sidebar = !this.sidebar;
+                    cx.notify();
+                },
+            ))
+        });
+        let tools = div().flex().gap(px(4.0)).children(sidebar_button).child(
             icon_button("search", "system-search-symbolic", "\u{1f50d}", cx)
                 .on_click(cx.listener(|this, _, window, cx| this.open_find(false, window, cx))),
         );
@@ -1257,10 +1311,24 @@ impl Render for Editor {
                 window,
                 cx,
             ))
-            .child(self.tab_bar(cx))
-            .child(area)
-            .children(self.find_bar(cx))
-            .child(status);
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .children(self.sidebar(cx))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(self.tab_bar(cx))
+                            .child(area)
+                            .children(self.find_bar(cx))
+                            .child(status),
+                    ),
+            );
 
         window_frame(cx)
             .child(body)
