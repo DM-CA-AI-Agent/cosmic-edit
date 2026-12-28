@@ -1660,6 +1660,7 @@ dependencies = [
  "syntect",
  "tempfile",
  "two-face",
+ "unicode-segmentation",
 ]
 
 [[package]]

@@ -4,9 +4,11 @@
 
 mod config;
 mod document;
+mod drawer;
 mod project;
 mod raster;
 mod sidebar;
+mod statistics;
 mod text;
 mod view;
 mod window;

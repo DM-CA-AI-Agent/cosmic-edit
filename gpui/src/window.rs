@@ -3,6 +3,7 @@
 //! The window: tabs, menus, the find bar and the questions asked before losing work.
 
 use std::{
+    collections::VecDeque,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -17,11 +18,12 @@ use cosmic_gpui::{
     card, context_menu, header_bar, icon_button, menu_bar, resize_edges, rgba, title4,
     window_frame,
 };
-use cosmic_text::{Action, Edit, FontSystem, Motion, Selection, SwashCache};
+use cosmic_text::{Action as TextAction, Edit, FontSystem, Motion, Selection, SwashCache};
 use futures::{StreamExt, channel::mpsc};
 use gpui::{
-    App, ClipboardItem, ClipboardKind, Context, Entity, FocusHandle, Focusable, KeyBinding, Pixels,
-    Point, RenderImage, SharedString, Subscription, Task, Window, actions, div, prelude::*, px,
+    Action, App, ClipboardItem, ClipboardKind, Context, Entity, FocusHandle, Focusable, KeyBinding,
+    Pixels, Point, RenderImage, SharedString, Subscription, Task, Window, actions, div, prelude::*,
+    px,
 };
 use notify_debouncer_full::{
     DebounceEventResult, Debouncer, RecommendedCache, new_debouncer,
@@ -29,8 +31,9 @@ use notify_debouncer_full::{
 };
 
 use crate::{
-    config::{AppTheme, Config},
+    config::{AppTheme, Config, ConfigState},
     document::{self, Document},
+    drawer::Drawer,
     project::Tree,
     text::{label, text},
     view::Layout,
@@ -86,6 +89,8 @@ actions!(
         OpenFile,
         OpenProject,
         ToggleSidebar,
+        ToggleSettings,
+        ToggleStatistics,
         Save,
         SaveAs,
         Revert,
@@ -116,6 +121,54 @@ actions!(
         FocusPrevious,
     ]
 );
+
+/// Opens something that was open before.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = editor, no_json)]
+pub struct OpenRecent {
+    path: PathBuf,
+}
+
+/// How many characters of a path a menu has room for.
+const SHOWN_PATH: usize = 30;
+
+/// A path as a menu shows it. Folders are dropped from the front of a long one,
+/// so that the name at the end is always there.
+fn short_path(path: &Path, home: Option<&Path>) -> String {
+    let shown = match home.and_then(|home| path.strip_prefix(home).ok()) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    };
+    if shown.chars().count() <= SHOWN_PATH {
+        return shown;
+    }
+    let mut kept = String::new();
+    for part in shown.rsplit('/') {
+        let longer = if kept.is_empty() {
+            part.to_owned()
+        } else {
+            format!("{part}/{kept}")
+        };
+        if !kept.is_empty() && longer.chars().count() > SHOWN_PATH - 2 {
+            break;
+        }
+        kept = longer;
+    }
+    format!("\u{2026}/{kept}")
+}
+
+fn recent_entries(paths: &VecDeque<PathBuf>) -> Vec<MenuEntry> {
+    let home = dirs::home_dir();
+    paths
+        .iter()
+        .map(|path| {
+            MenuEntry::new(
+                short_path(path, home.as_deref()),
+                OpenRecent { path: path.clone() },
+            )
+        })
+        .collect()
+}
 
 pub fn bind_keys(cx: &mut App) {
     let editor = Some(CONTEXT);
@@ -210,6 +263,10 @@ pub struct Editor {
     pub(crate) error: Option<SharedString>,
     menu: Entity<MenuState>,
     context: Entity<MenuState>,
+    pub(crate) drawer: Option<Drawer>,
+    /// Filled the first time the settings are shown.
+    pub(crate) fixed_width: Vec<String>,
+    pub(crate) recent: ConfigState,
     pub(crate) tree: Tree,
     /// Whether the projects are shown, when there are any.
     pub(crate) sidebar: bool,
@@ -280,11 +337,15 @@ impl Editor {
             error: None,
             menu,
             context,
+            drawer: None,
+            fixed_width: Vec::new(),
+            recent: ConfigState::load(),
             tree: Tree::default(),
             sidebar: true,
             watcher,
             _watching: Some(watching),
         };
+        this.apply_font();
         for path in paths {
             this.open_path(&path, cx);
         }
@@ -343,6 +404,7 @@ impl Editor {
         }
         if let Some(opened) = &tab.document.path {
             self.watch(opened);
+            self.recent = ConfigState::remember_file(opened.clone());
         }
         // An untouched empty tab makes way for the file.
         let replaces = self.tabs.get(self.active).is_some_and(|current| {
@@ -419,7 +481,15 @@ impl Editor {
         }
     }
 
+    /// Makes the chosen font the one that "monospace" stands for.
+    fn apply_font(&mut self) {
+        self.fonts
+            .db_mut()
+            .set_monospace_family(&self.config.font_name);
+    }
+
     fn reconfigure(&mut self, cx: &mut Context<Self>) {
+        self.apply_font();
         let dark = Self::dark(cx);
         for tab in &mut self.tabs {
             tab.document.configure(&self.config, dark, &mut self.fonts);
@@ -428,12 +498,12 @@ impl Editor {
         cx.notify();
     }
 
-    fn set(&mut self, change: impl FnOnce(&mut Config), cx: &mut Context<Self>) {
+    pub(crate) fn set(&mut self, change: impl FnOnce(&mut Config), cx: &mut Context<Self>) {
         self.config = Config::update(change);
         self.reconfigure(cx);
     }
 
-    fn set_theme(&mut self, theme: AppTheme, cx: &mut Context<Self>) {
+    pub(crate) fn set_theme(&mut self, theme: AppTheme, cx: &mut Context<Self>) {
         crate::follow_theme(theme, cx);
         self.set(|config| config.app_theme = theme, cx);
     }
@@ -463,7 +533,7 @@ impl Editor {
     }
 
     /// Does one thing to the text.
-    pub(crate) fn act(&mut self, action: Action, cx: &mut Context<Self>) {
+    pub(crate) fn act(&mut self, action: TextAction, cx: &mut Context<Self>) {
         let editor = &mut self.tabs[self.active].document.editor;
         let mut editor = editor.borrow_with(&mut self.fonts);
         editor.action(action);
@@ -477,7 +547,7 @@ impl Editor {
         }
         // One at a time, so that auto-indent and the vi parser see each.
         for character in typed.chars().filter(|c| !c.is_control()) {
-            self.act(Action::Insert(character), cx);
+            self.act(TextAction::Insert(character), cx);
         }
     }
 
@@ -498,13 +568,13 @@ impl Editor {
                 .editor
                 .set_selection(Selection::None);
         }
-        self.act(Action::Motion(motion), cx);
+        self.act(TextAction::Motion(motion), cx);
     }
 
-    fn delete_word(&mut self, towards: Motion, then: Action, cx: &mut Context<Self>) {
+    fn delete_word(&mut self, towards: Motion, then: TextAction, cx: &mut Context<Self>) {
         if self.tabs[self.active].document.editor.selection() == Selection::None {
             self.begin_selection();
-            self.act(Action::Motion(towards), cx);
+            self.act(TextAction::Motion(towards), cx);
         }
         self.act(then, cx);
     }
@@ -512,7 +582,7 @@ impl Editor {
     fn select_all(&mut self, cx: &mut Context<Self>) {
         let editor = &mut self.tabs[self.active].document.editor;
         editor.set_selection(Selection::Normal(cosmic_text::Cursor::new(0, 0)));
-        self.act(Action::Motion(Motion::BufferEnd), cx);
+        self.act(TextAction::Motion(Motion::BufferEnd), cx);
     }
 
     fn copy(&mut self, cut: bool, cx: &mut Context<Self>) {
@@ -914,10 +984,19 @@ impl Editor {
             MenuEntry::new(label("new-file"), NewFile),
             MenuEntry::new(label("open-file"), OpenFile),
             MenuEntry::new(label("menu-open-project"), OpenProject),
+            MenuEntry::submenu(
+                label("open-recent-file"),
+                recent_entries(&self.recent.recent_files),
+            ),
+            MenuEntry::submenu(
+                label("open-recent-project"),
+                recent_entries(&self.recent.recent_projects),
+            ),
             MenuEntry::Divider,
             MenuEntry::new(label("save"), Save),
             MenuEntry::new(label("save-as"), SaveAs),
             MenuEntry::new(label("revert-all-changes"), Revert),
+            MenuEntry::new(label("menu-document-statistics"), ToggleStatistics),
             MenuEntry::Divider,
             MenuEntry::new(label("close-file"), CloseFile),
             MenuEntry::new(label("quit"), Quit),
@@ -948,6 +1027,8 @@ impl Editor {
                 .checked(config.app_theme == AppTheme::System),
             MenuEntry::new(label("dark"), ThemeDark).checked(config.app_theme == AppTheme::Dark),
             MenuEntry::new(label("light"), ThemeLight).checked(config.app_theme == AppTheme::Light),
+            MenuEntry::Divider,
+            MenuEntry::new(label("menu-settings"), ToggleSettings),
         ];
         vec![
             (label("file"), file),
@@ -1128,6 +1209,17 @@ impl Editor {
             e.sidebar = !e.sidebar;
             cx.notify();
         });
+        let div = on!(div, ToggleSettings, |e, _, cx| e
+            .toggle_drawer(Drawer::Settings, cx));
+        let div = on!(div, ToggleStatistics, |e, _, cx| e
+            .toggle_drawer(Drawer::Statistics, cx));
+        let div = div.on_action(cx.listener(|this, action: &OpenRecent, window, cx| {
+            if this.question.is_none() {
+                this.open_path(&action.path, cx);
+                window.focus(&this.focus, cx);
+                this.update_title(window);
+            }
+        }));
         let div = on!(div, Save, |e, window, cx| {
             let id = e.tabs[e.active].id;
             e.save(id, false, |_, _, _, _| {}, window, cx);
@@ -1221,18 +1313,18 @@ impl Editor {
             BufferStart / SelectBufferStart = Motion::BufferStart,
             BufferEnd / SelectBufferEnd = Motion::BufferEnd,
         );
-        let div = on!(div, Enter, |e, cx| e.act(Action::Enter, cx));
-        let div = on!(div, Backspace, |e, cx| e.act(Action::Backspace, cx));
-        let div = on!(div, Delete, |e, cx| e.act(Action::Delete, cx));
+        let div = on!(div, Enter, |e, cx| e.act(TextAction::Enter, cx));
+        let div = on!(div, Backspace, |e, cx| e.act(TextAction::Backspace, cx));
+        let div = on!(div, Delete, |e, cx| e.act(TextAction::Delete, cx));
         let div = on!(div, DeleteWordLeft, |e, cx| {
-            e.delete_word(Motion::LeftWord, Action::Backspace, cx)
+            e.delete_word(Motion::LeftWord, TextAction::Backspace, cx)
         });
         let div = on!(div, DeleteWordRight, |e, cx| {
-            e.delete_word(Motion::RightWord, Action::Delete, cx)
+            e.delete_word(Motion::RightWord, TextAction::Delete, cx)
         });
-        let div = on!(div, Indent, |e, cx| e.act(Action::Indent, cx));
-        let div = on!(div, Unindent, |e, cx| e.act(Action::Unindent, cx));
-        let div = on!(div, Escape, |e, cx| e.act(Action::Escape, cx));
+        let div = on!(div, Indent, |e, cx| e.act(TextAction::Indent, cx));
+        let div = on!(div, Unindent, |e, cx| e.act(TextAction::Unindent, cx));
+        let div = on!(div, Escape, |e, cx| e.act(TextAction::Escape, cx));
         let div = on!(div, SelectAll, |e, cx| e.select_all(cx));
         let div = on!(div, Cut, |e, cx| e.copy(true, cx));
         let div = on!(div, Copy, |e, cx| e.copy(false, cx));
@@ -1327,7 +1419,8 @@ impl Render for Editor {
                             .child(area)
                             .children(self.find_bar(cx))
                             .child(status),
-                    ),
+                    )
+                    .children(self.drawer(cx)),
             );
 
         window_frame(cx)
@@ -1340,5 +1433,23 @@ impl Render for Editor {
             ))
             .children(self.prompt(cx))
             .children(resize_edges(window))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_path_keeps_its_end() {
+        let home = Path::new("/home/me");
+        let shown = |path: &str| short_path(Path::new(path), Some(home));
+        assert_eq!(shown("/home/me/notes.txt"), "~/notes.txt");
+        assert_eq!(
+            shown("/home/me/work/a-rather-long-project/src/main.rs"),
+            "\u{2026}/src/main.rs"
+        );
+        let name = "a-single-name-longer-than-the-menu-has-room-for.txt";
+        assert_eq!(shown(&format!("/x/{name}")), format!("\u{2026}/{name}"));
     }
 }

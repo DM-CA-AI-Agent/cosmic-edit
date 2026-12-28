@@ -49,6 +49,28 @@ static SYNTAX: LazyLock<SyntaxSystem> = LazyLock::new(|| {
     }
 });
 
+/// The names of the syntax themes there are.
+pub fn theme_names() -> Vec<String> {
+    SYNTAX.theme_set.themes.keys().cloned().collect()
+}
+
+/// The families installed that have every letter the same width.
+pub fn fixed_width_fonts(fonts: &FontSystem) -> Vec<String> {
+    let mut names: Vec<String> = fonts
+        .db()
+        .faces()
+        .filter(|face| face.monospaced)
+        .map(|face| {
+            face.families
+                .first()
+                .map_or_else(|| face.post_script_name.clone(), |family| family.0.clone())
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
 fn attrs() -> Attrs<'static> {
     Attrs::new().family(Family::Monospace)
 }
@@ -94,6 +116,10 @@ impl Document {
         editor.set_passthrough(!config.vim_bindings);
         editor.set_tab_width(config.tab_width);
         editor.with_buffer_mut(|buffer| {
+            // What was shaped may have been in another font.
+            for line in &mut buffer.lines {
+                line.reset();
+            }
             buffer.set_wrap(if config.word_wrap {
                 Wrap::WordOrGlyph
             } else {

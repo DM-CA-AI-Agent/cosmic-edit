@@ -2,6 +2,8 @@
 
 //! The same settings, under the same name and version, as the libcosmic app.
 
+use std::{collections::VecDeque, path::PathBuf};
+
 use cosmic_config::{CosmicConfigEntry, cosmic_config_derive::CosmicConfigEntry};
 use cosmic_text::Metrics;
 use serde::{Deserialize, Serialize};
@@ -102,5 +104,80 @@ impl Config {
         regex::RegexBuilder::new(&pattern)
             .case_insensitive(!self.find_case_sensitive)
             .build()
+    }
+}
+
+/// What was opened lately, shared with the libcosmic app.
+#[derive(Clone, CosmicConfigEntry, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ConfigState {
+    pub recent_files: VecDeque<PathBuf>,
+    pub recent_projects: VecDeque<PathBuf>,
+}
+
+const RECENT: usize = 10;
+
+/// Puts `path` at the head of `list`, where it appears once.
+fn remember(list: &mut VecDeque<PathBuf>, path: PathBuf) {
+    list.retain(|old| *old != path);
+    list.push_front(path);
+    list.truncate(RECENT);
+}
+
+impl ConfigState {
+    fn handler() -> Option<cosmic_config::Config> {
+        cosmic_config::Config::new_state(APP_ID, VERSION)
+            .inspect_err(|error| log::error!("cannot open the state: {error}"))
+            .ok()
+    }
+
+    pub fn load() -> Self {
+        let Some(handler) = Self::handler() else {
+            return Self::default();
+        };
+        Self::get_entry(&handler).unwrap_or_else(|(errors, state)| {
+            log::info!("errors loading the state: {errors:?}");
+            state
+        })
+    }
+
+    fn update(change: impl FnOnce(&mut Self)) -> Self {
+        let mut state = Self::load();
+        change(&mut state);
+        if let Some(handler) = Self::handler()
+            && let Err(error) = state.write_entry(&handler)
+        {
+            log::error!("cannot save the state: {error}");
+        }
+        state
+    }
+
+    pub fn remember_file(path: PathBuf) -> Self {
+        Self::update(|state| remember(&mut state.recent_files, path))
+    }
+
+    pub fn remember_project(path: PathBuf) -> Self {
+        Self::update(|state| remember(&mut state.recent_projects, path))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recent_entries_move_to_the_front_and_only_ten_are_kept() {
+        let mut list = VecDeque::new();
+        for number in 0..12 {
+            remember(&mut list, PathBuf::from(number.to_string()));
+        }
+        remember(&mut list, PathBuf::from("5"));
+        assert_eq!(list.len(), RECENT);
+        assert_eq!(list[0], PathBuf::from("5"));
+        assert_eq!(
+            list.iter()
+                .filter(|p| **p == *std::path::Path::new("5"))
+                .count(),
+            1
+        );
     }
 }

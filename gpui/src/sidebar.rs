@@ -11,7 +11,7 @@ use cosmic_files_gpui::{
 use cosmic_gpui::{CosmicTheme, caption, icon, icon_button, rgba};
 use gpui::{Context, IntoElement, Window, div, prelude::*, px, uniform_list};
 
-use crate::{project::Kind, window::Editor};
+use crate::{config::ConfigState, project::Kind, window::Editor};
 
 const WIDTH: f32 = 240.0;
 const ROW_HEIGHT: f32 = 28.0;
@@ -40,6 +40,9 @@ impl Editor {
         match self.tree.open(folder) {
             Ok(_) => {
                 self.sidebar = true;
+                if let Ok(folder) = folder.canonicalize() {
+                    self.recent = ConfigState::remember_project(folder);
+                }
                 self.watch_project();
             }
             Err(error) => self.error = Some(format!("{}: {error}", folder.display()).into()),
