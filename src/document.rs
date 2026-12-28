@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! One open file: its text, where it lives, and what can be done to it.
-//! Search and replace are the libcosmic app's.
+//! Search and replace over the text of a document.
 
 use std::{
     fs, io,
