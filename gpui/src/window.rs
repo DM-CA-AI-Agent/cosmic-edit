@@ -95,6 +95,7 @@ actions!(
         ToggleStatistics,
         SearchProjects,
         ShowChanges,
+        ShowAbout,
         Save,
         SaveAs,
         Revert,
@@ -1047,6 +1048,7 @@ impl Editor {
             MenuEntry::Divider,
             MenuEntry::new(label("git-management"), ShowChanges),
             MenuEntry::new(label("menu-settings"), ToggleSettings),
+            MenuEntry::new(label("menu-about"), ShowAbout),
         ];
         vec![
             (label("file"), file),
@@ -1241,6 +1243,8 @@ impl Editor {
         let div = on!(div, SearchProjects, |e, window, cx| e
             .open_project_search(window, cx));
         let div = on!(div, ShowChanges, |e, _, cx| e.open_changes(cx));
+        let div = on!(div, ShowAbout, |e, _, cx| e
+            .toggle_drawer(Drawer::About, cx));
         let div = on!(div, Save, |e, window, cx| {
             let id = e.tabs[e.active].id;
             e.save(id, false, |_, _, _, _| {}, window, cx);

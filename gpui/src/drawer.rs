@@ -3,20 +3,21 @@
 //! The panel down the right of the window: settings, or what is in the document.
 
 use cosmic_gpui::{
-    CosmicTheme, Dropdown, caption, divider, heading, icon_button, rgba, scroll, switch,
+    CosmicTheme, Dropdown, about, caption, divider, heading, icon_button, rgba, scroll, switch,
 };
 use cosmic_text::Edit;
 use gpui::{AnyElement, Context, IntoElement, SharedString, div, prelude::*, px};
 
 use crate::{
-    config::{AppTheme, Config},
+    config::{APP_ID, AppTheme, Config},
     document,
     statistics::Statistics,
-    text::text,
+    text::{label, text},
     window::Editor,
 };
 
 const WIDTH: f32 = 320.0;
+const REPOSITORY: &str = "https://github.com/pop-os/cosmic-edit";
 const ZOOM_STEPS: [u16; 6] = [25, 50, 75, 100, 150, 200];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -25,6 +26,7 @@ pub enum Drawer {
     Statistics,
     Search,
     Git,
+    About,
 }
 
 /// One setting, named on the left.
@@ -189,6 +191,21 @@ impl Editor {
                 self.search_rows(cx).into_any_element(),
             ),
             Drawer::Git => (text("git-management"), self.git_rows(cx).into_any_element()),
+            Drawer::About => (
+                label("menu-about"),
+                about(
+                    APP_ID,
+                    text("cosmic-text-editor"),
+                    env!("CARGO_PKG_VERSION"),
+                    "GPL-3.0-only",
+                    [
+                        (text("repository"), REPOSITORY.to_owned()),
+                        (text("support"), format!("{REPOSITORY}/issues")),
+                    ],
+                    cx,
+                )
+                .into_any_element(),
+            ),
         };
         let border = rgba(CosmicTheme::get(cx).primary(false).divider);
         let header = div()
