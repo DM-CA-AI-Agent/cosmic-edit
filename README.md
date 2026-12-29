@@ -6,11 +6,13 @@ Text editor for the COSMIC desktop
 Currently an incomplete **pre-alpha**, this project is a work in progress - issues are expected.
 
 ## Testing
+This port is built on [GPUI](https://github.com/DM-CA-AI-Agent/gpui). It depends on `cosmic-gpui` and `cosmic-files` by path, so build it from inside a checkout of `cosmic-epoch-gpui`.
+
 You can test by installing a current version of Rust and then building with `cargo`.
 
 ```SHELL
-git clone https://github.com/pop-os/cosmic-edit
-cd cosmic-edit
+git clone --recurse-submodules https://github.com/DM-CA-AI-Agent/cosmic-epoch-gpui
+cd cosmic-epoch-gpui/cosmic-edit
 cargo build
 ```
 

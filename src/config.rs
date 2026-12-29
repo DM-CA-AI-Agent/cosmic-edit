@@ -1,38 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-use cosmic::{
-    cosmic_config::{self, CosmicConfigEntry, cosmic_config_derive::CosmicConfigEntry},
-    theme,
-};
-use cosmic_text::Metrics;
-use serde::{Deserialize, Serialize};
+//! The settings, under the name and version that earlier releases used.
+
 use std::{collections::VecDeque, path::PathBuf};
 
-pub const CONFIG_VERSION: u64 = 1;
+use cosmic_config::{CosmicConfigEntry, cosmic_config_derive::CosmicConfigEntry};
+use cosmic_text::Metrics;
+use serde::{Deserialize, Serialize};
+
+pub const APP_ID: &str = "com.system76.CosmicEdit";
+const VERSION: u64 = 1;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum AppTheme {
     Dark,
     Light,
     System,
-}
-
-impl AppTheme {
-    pub fn theme(&self) -> theme::Theme {
-        match self {
-            Self::Dark => {
-                let mut t = theme::system_dark();
-                t.theme_type.prefer_dark(Some(true));
-                t
-            }
-            Self::Light => {
-                let mut t = theme::system_light();
-                t.theme_type.prefer_dark(Some(false));
-                t
-            }
-            Self::System => theme::system_preference(),
-        }
-    }
 }
 
 #[derive(Clone, CosmicConfigEntry, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -77,43 +60,124 @@ impl Default for Config {
 }
 
 impl Config {
-    pub fn font_size_adjusted(&self, zoom_adj: i8) -> f32 {
-        let font_size = f32::from(self.font_size).max(1.0);
-        let adj = f32::from(zoom_adj);
-        let adj_step = f32::from(self.font_size_zoom_step_mul_100) / 100.0;
-        (font_size + adj * adj_step).max(1.0)
+    fn handler() -> Option<cosmic_config::Config> {
+        cosmic_config::Config::new(APP_ID, VERSION)
+            .inspect_err(|error| log::error!("cannot open the settings: {error}"))
+            .ok()
+    }
+
+    pub fn load() -> Self {
+        let Some(handler) = Self::handler() else {
+            return Self::default();
+        };
+        Self::get_entry(&handler).unwrap_or_else(|(errors, config)| {
+            log::info!("errors loading the settings: {errors:?}");
+            config
+        })
+    }
+
+    /// Changes the stored settings and returns them as they now are.
+    pub fn update(change: impl FnOnce(&mut Self)) -> Self {
+        let mut config = Self::load();
+        change(&mut config);
+        if let Some(handler) = Self::handler()
+            && let Err(error) = config.write_entry(&handler)
+        {
+            log::error!("cannot save the settings: {error}");
+        }
+        config
+    }
+
+    /// The font and line size, `zoom` steps away from the chosen one.
+    pub fn metrics(&self, zoom: i8) -> Metrics {
+        let step = f32::from(self.font_size_zoom_step_mul_100) / 100.0;
+        let size = (f32::from(self.font_size).max(1.0) + f32::from(zoom) * step).max(1.0);
+        Metrics::new(size, (size * 1.4).ceil())
     }
 
     pub fn find_regex(&self, pattern: &str) -> Result<regex::Regex, regex::Error> {
-        let mut builder = if self.find_use_regex {
-            regex::RegexBuilder::new(pattern)
+        let pattern = if self.find_use_regex {
+            pattern.to_owned()
         } else {
-            regex::RegexBuilder::new(&regex::escape(pattern))
+            regex::escape(pattern)
         };
-        builder.case_insensitive(!self.find_case_sensitive);
-        builder.build()
-    }
-
-    // Calculate metrics from font size
-    pub fn metrics(&self, zoom_adj: i8) -> Metrics {
-        let font_size = self.font_size_adjusted(zoom_adj);
-        let line_height = (font_size * 1.4).ceil();
-        Metrics::new(font_size, line_height)
-    }
-
-    // Get current syntax theme based on dark mode
-    pub fn syntax_theme(&self) -> &str {
-        let dark = self.app_theme.theme().theme_type.is_dark();
-        if dark {
-            &self.syntax_theme_dark
-        } else {
-            &self.syntax_theme_light
-        }
+        regex::RegexBuilder::new(&pattern)
+            .case_insensitive(!self.find_case_sensitive)
+            .build()
     }
 }
 
-#[derive(Clone, CosmicConfigEntry, Debug, Deserialize, Eq, PartialEq, Serialize, Default)]
+/// What was opened lately.
+#[derive(Clone, CosmicConfigEntry, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct ConfigState {
     pub recent_files: VecDeque<PathBuf>,
     pub recent_projects: VecDeque<PathBuf>,
+}
+
+const RECENT: usize = 10;
+
+/// Puts `path` at the head of `list`, where it appears once.
+fn remember(list: &mut VecDeque<PathBuf>, path: PathBuf) {
+    list.retain(|old| *old != path);
+    list.push_front(path);
+    list.truncate(RECENT);
+}
+
+impl ConfigState {
+    fn handler() -> Option<cosmic_config::Config> {
+        cosmic_config::Config::new_state(APP_ID, VERSION)
+            .inspect_err(|error| log::error!("cannot open the state: {error}"))
+            .ok()
+    }
+
+    pub fn load() -> Self {
+        let Some(handler) = Self::handler() else {
+            return Self::default();
+        };
+        Self::get_entry(&handler).unwrap_or_else(|(errors, state)| {
+            log::info!("errors loading the state: {errors:?}");
+            state
+        })
+    }
+
+    fn update(change: impl FnOnce(&mut Self)) -> Self {
+        let mut state = Self::load();
+        change(&mut state);
+        if let Some(handler) = Self::handler()
+            && let Err(error) = state.write_entry(&handler)
+        {
+            log::error!("cannot save the state: {error}");
+        }
+        state
+    }
+
+    pub fn remember_file(path: PathBuf) -> Self {
+        Self::update(|state| remember(&mut state.recent_files, path))
+    }
+
+    pub fn remember_project(path: PathBuf) -> Self {
+        Self::update(|state| remember(&mut state.recent_projects, path))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recent_entries_move_to_the_front_and_only_ten_are_kept() {
+        let mut list = VecDeque::new();
+        for number in 0..12 {
+            remember(&mut list, PathBuf::from(number.to_string()));
+        }
+        remember(&mut list, PathBuf::from("5"));
+        assert_eq!(list.len(), RECENT);
+        assert_eq!(list[0], PathBuf::from("5"));
+        assert_eq!(
+            list.iter()
+                .filter(|p| **p == *std::path::Path::new("5"))
+                .count(),
+            1
+        );
+    }
 }
